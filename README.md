@@ -2,7 +2,8 @@
 
 An interactive educational tool for exploring RF receiver architecture
 (gain distribution, noise figure, IIP3/OIP3, SFDR, mixer conversion,
-and two-tone intermodulation).
+two-tone intermodulation, and the hand-off from the analog chain into
+an ADC and digital processor).
 
 - **Backend:** Python 3.12 (managed with uv), FastAPI, NumPy/SciPy, Pydantic
 - **Frontend:** React + TypeScript + Vite + Plotly.js
@@ -42,6 +43,16 @@ npm run dev                     # http://localhost:5173
 - Jammer tab: noise and CW jammers vs the preselect, effective in-channel
   floor, CW IM3 landing in the channel, and the AGC-pad trade (NF up,
   IIP3 up, in-channel C/I unchanged).
+- ADC tab: Nyquist zones and folding, full-scale loading, quantization
+  noise over `fs/2` with the oversampling-gain term `10 log10((fs/2)/B)`,
+  aperture-jitter SNR `-20 log10(2 pi f_IF t_j)` referenced to the analog
+  IF, SNR vs tone-power curve for analog / quantization / jitter / sum,
+  and a warning when an IF filter passband straddles a multiple of `fs/2`.
+- Processor tab: complex NCO to baseband, brick-wall channel filter of
+  width `B`, decimation to `fs_bb > B`, the two processing gains
+  (`10 log10(W_IF/B)` for analog, `10 log10((fs/2)/B)` for quantization
+  and jitter), and a configurable blocker whose fate depends on whether
+  it sits inside or outside the digital channel.
 - Learning panel with explanations of all key concepts.
 - Save / load / export receiver configurations as JSON and CSV.
 
@@ -57,5 +68,14 @@ limitations:
 - Mixer spurs and LO harmonic suppression values are illustrative unless
   the user provides a measured spur table.
 - Frequency responses are flat within each component's declared band.
+- The ADC is not a Friis stage. Its quantization and jitter noises do not
+  add to cumulative NF; they are reported on the ADC tab alongside the
+  analog floor at the ADC input.
+- Quantization noise is modeled as uniform white over `[0, fs/2]`;
+  aperture jitter is modeled as white proportional to signal power and
+  uses the analog IF (not the alias); ADC SFDR is a user-entered dBc;
+  clipping is a boolean. The digital channel filter is brick-wall with a
+  user-entered stopband rejection. No I/Q imbalance, DC offset, CIC
+  droop, or bit growth is modeled.
 
 See the "Learn" tab in the app for full discussion.

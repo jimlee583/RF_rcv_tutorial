@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.routers import cascade, config, ip3, jammer, spectrum
+from app.routers import adc, cascade, config, ip3, jammer, processor, spectrum
 
 app = FastAPI(
     title="RF Receiver Lab",
@@ -33,6 +33,8 @@ app.include_router(config.router)
 app.include_router(spectrum.router)
 app.include_router(ip3.router)
 app.include_router(jammer.router)
+app.include_router(adc.router)
+app.include_router(processor.router)
 
 
 @app.get("/api/health")

@@ -16,6 +16,9 @@ export type LearnTopicId =
   | 'ip3-n-sfdr'
   | 'p1db'
   | 'jammers'
+  | 'sampling'
+  | 'quantization'
+  | 'digital-filter'
   | 'limits';
 
 export interface NumericQuestion {
@@ -394,6 +397,147 @@ export const QUESTIONS: Question[] = [
       'IIP3 is an extrapolation, not a saturation limit. P1dB (or IIP3 - 10 dB ' +
       'as a stand-in) is the edge of the region where the IP3 picture applies.',
     topic: 'p1db',
+  },
+  {
+    id: 'adc-fs-snr',
+    kind: 'numeric',
+    title: 'Full-scale SNR of a 14-bit ADC',
+    shortTitle: 'ADC SNR_fs, 14-bit',
+    prompt:
+      'An ideal 14-bit converter samples a full-scale sine. What is the ' +
+      'full-scale SNR over the Nyquist bandwidth, in dB?',
+    answer: 86.04,
+    tolerance: 0.1,
+    units: 'dB',
+    formulaTex: String.raw`\mathrm{SNR}_{\mathrm{fs}} = 6.02\,N + 1.76 = 6.02(14) + 1.76 = 86.04\,\mathrm{dB}`,
+    explanation:
+      'Uniform quantization: every added bit buys 6.02 dB of full-scale SNR. ' +
+      'The 1.76 dB offset is the shape of a sinusoid relative to the ' +
+      'uniform noise.',
+    topic: 'quantization',
+  },
+  {
+    id: 'adc-quant-in-b',
+    kind: 'numeric',
+    title: 'Quantization noise in the channel',
+    shortTitle: 'Quant noise in B',
+    prompt:
+      'A 12-bit ADC runs at fs = 200 Msps with full scale +10 dBm. The ' +
+      'channel bandwidth is B = 1 MHz. What is the quantization noise power ' +
+      'in B, in dBm?',
+    answer: -84,
+    tolerance: 0.3,
+    units: 'dBm',
+    formulaTex: String.raw`\begin{aligned}
+      \mathrm{SNR}_{\mathrm{fs}} &= 6.02(12) + 1.76 = 74.0\,\mathrm{dB} \\
+      N_{\mathrm{q,total}} &= +10 - 74.0 = -64.0\,\mathrm{dBm} \\
+      N_{\mathrm{q,B}} &= -64.0 - 10\log_{10}\!\left(\tfrac{100\,\mathrm{MHz}}{1\,\mathrm{MHz}}\right) = -84\,\mathrm{dBm}
+    \end{aligned}`,
+    explanation:
+      'Quantization noise is uniform over [0, fs/2]. Only the fraction ' +
+      'B/(fs/2) lands in the channel, so oversampling by 100x (fs/2 = 100 ' +
+      'times B) buys 20 dB.',
+    topic: 'quantization',
+  },
+  {
+    id: 'adc-zone-crossing',
+    kind: 'choice',
+    title: 'IF filter crossing fs/2',
+    shortTitle: 'Filter across fs/2',
+    prompt:
+      'A receiver samples a 70 to 130 MHz IF filter output with fs = ' +
+      '80 Msps. The IF is at 100 MHz. What goes wrong?',
+    choices: [
+      {
+        id: 'alias',
+        label:
+          'Multiples of fs/2 (40, 80, 120 MHz) fall inside the passband, so analog noise above and below each fs/2 line aliases on top of the desired side.',
+        note:
+          'Correct. Once the passband straddles fs/2, the "noise in the ' +
+          'channel is just the cascade floor" assumption fails, because each ' +
+          'side of the boundary lands on the other at baseband.',
+      },
+      {
+        id: 'ok',
+        label: 'Nothing: fs = 80 Msps is enough because the 100 MHz IF folds back to an alias in the first Nyquist zone.',
+        note:
+          'The alias math works, but the IF filter still passes noise from ' +
+          'the other side of each fs/2 boundary. That noise aliases onto the ' +
+          'desired side and raises the in-channel floor.',
+      },
+      {
+        id: 'quant',
+        label: 'Quantization noise doubles because the tone sits in a higher Nyquist zone.',
+        note:
+          'Quantization noise density is unchanged; only the alias location ' +
+          'moves. The problem is aliased analog noise from across fs/2.',
+      },
+      {
+        id: 'clipping',
+        label: 'The converter clips because odd Nyquist zones have lower full scale.',
+        note:
+          'Full scale is a voltage limit at the pins. It does not depend on ' +
+          'the Nyquist zone of the input tone.',
+      },
+    ],
+    correctId: 'alias',
+    explanation:
+      'A filter passband that contains a multiple of fs/2 lets energy from ' +
+      'each side of the boundary alias onto the other at baseband. This lab ' +
+      'warns and does not try to estimate the aliased noise.',
+    topic: 'sampling',
+    secondaryTopic: 'digital-filter',
+  },
+  {
+    id: 'processor-blocker-inside',
+    kind: 'choice',
+    title: 'Blocker the IF filter already passed',
+    shortTitle: 'Blocker inside W_if, outside B',
+    prompt:
+      'A blocker sits 2 MHz away from the desired tone at the ADC input. The ' +
+      'IF filter is 60 MHz wide, so it passed the blocker. The digital ' +
+      'channel filter is B = 500 kHz wide with 60 dB stopband rejection. ' +
+      'What does the processor do to the blocker?',
+    choices: [
+      {
+        id: 'reject',
+        label:
+          'The blocker is outside +-B/2 at baseband, so the digital channel filter attenuates it by 60 dB.',
+        note:
+          'Correct. The digital filter is the channel-select filter; it ' +
+          'rejects anything outside B, including blockers the wide IF filter ' +
+          'passed.',
+      },
+      {
+        id: 'untouched',
+        label: 'The IF filter passed it, so the processor cannot do anything.',
+        note:
+          'Wrong. The whole point of the digital channel filter is to narrow ' +
+          'from the IF bandwidth down to B.',
+      },
+      {
+        id: 'quant',
+        label: 'The blocker raises the quantization noise floor.',
+        note:
+          'Quantization noise is uniform regardless of the input spectrum ' +
+          'in this model; a single CW blocker inside full scale does not ' +
+          'change it.',
+      },
+      {
+        id: 'alias',
+        label: 'Decimation aliases the blocker onto the channel.',
+        note:
+          'Only aliases from outside the digital filter would land on the ' +
+          'channel, and those are the ones the filter removed before ' +
+          'decimation. That is why the filter has to run first.',
+      },
+    ],
+    correctId: 'reject',
+    explanation:
+      'The digital channel filter is why an IF filter can be loose. A ' +
+      'blocker outside +-B/2 gets the stopband rejection; a blocker inside ' +
+      '+-B/2 would need to be caught by the analog chain before the ADC.',
+    topic: 'digital-filter',
   },
 ];
 

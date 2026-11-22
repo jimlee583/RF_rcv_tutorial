@@ -294,3 +294,95 @@ export interface JammerResponse {
   preselect_attenuation_db_noise: number;
   warnings: ApiWarning[];
 }
+
+// ---------------------------------------------------------------------------
+// ADC
+// ---------------------------------------------------------------------------
+
+export interface AdcRequest {
+  if_frequency_hz: number;
+  cascade_gain_db: number;
+  input_noise_floor_dbm: number;
+  bandwidth_hz: number;
+  temperature_k: number;
+  if_filter_min_hz: number | null;
+  if_filter_max_hz: number | null;
+  signal_power_at_antenna_dbm: number;
+  bits: number;
+  sample_rate_hz: number;
+  full_scale_dbm: number;
+  aperture_jitter_s: number;
+  adc_sfdr_dbc: number | null;
+}
+
+export interface AdcSnrCurvePoint {
+  signal_at_adc_dbm: number;
+  snr_analog_db: number;
+  snr_quantization_db: number;
+  snr_jitter_db: number;
+  snr_total_db: number;
+  clipped: boolean;
+}
+
+export interface AdcResponse {
+  nyquist_zone: number;
+  alias_hz: number;
+  spectral_inversion: boolean;
+  signal_at_adc_dbm: number;
+  loading_dbfs: number;
+  clipping: boolean;
+  analog_noise_in_channel_dbm: number;
+  quantization_noise_in_channel_dbm: number;
+  jitter_noise_in_channel_dbm: number;
+  channel_noise_dbm: number;
+  dominant_noise_term: 'analog' | 'quantization' | 'jitter';
+  snr_fs_db: number;
+  jitter_snr_zone_db: number;
+  snr_in_channel_db: number;
+  adc_spur_in_channel_dbm: number | null;
+  snr_curve: AdcSnrCurvePoint[];
+  warnings: ApiWarning[];
+}
+
+// ---------------------------------------------------------------------------
+// Processor
+// ---------------------------------------------------------------------------
+
+export interface ProcessorRequest {
+  sample_rate_hz: number;
+  alias_hz: number;
+  spectral_inversion: boolean;
+  analog_noise_in_channel_dbm: number;
+  quantization_noise_in_channel_dbm: number;
+  jitter_noise_in_channel_dbm: number;
+  signal_at_adc_dbm: number;
+  bandwidth_hz: number;
+  if_filter_bandwidth_hz: number | null;
+  nco_offset_hz: number;
+  blocker_offset_hz: number | null;
+  blocker_power_at_adc_dbm: number | null;
+  digital_filter_stopband_rejection_db: number;
+  baseband_rate_hz: number;
+}
+
+export interface ProcessorResponse {
+  desired_baseband_hz: number;
+  blocker_baseband_hz: number | null;
+  blocker_in_channel: boolean;
+  decimation_ratio: number;
+  effective_if_bandwidth_hz: number;
+  analog_noise_before_filter_dbm: number;
+  analog_noise_after_filter_dbm: number;
+  quant_noise_before_filter_dbm: number;
+  quant_noise_after_filter_dbm: number;
+  jitter_noise_before_filter_dbm: number;
+  jitter_noise_after_filter_dbm: number;
+  noise_before_filter_dbm: number;
+  noise_after_filter_dbm: number;
+  analog_processing_gain_db: number;
+  digital_processing_gain_db: number;
+  blocker_power_in_filter_dbm: number | null;
+  snr_before_filter_db: number;
+  snr_after_filter_db: number;
+  warnings: ApiWarning[];
+}

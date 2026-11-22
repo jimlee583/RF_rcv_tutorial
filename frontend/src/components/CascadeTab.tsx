@@ -1,4 +1,6 @@
 import { explainCascadeChange } from '../explain';
+import type { AdcStore } from '../state/adcStore';
+import type { ProcessorStore } from '../state/processorStore';
 import type { ReceiverStore } from '../state/receiverStore';
 import { BlockDiagram } from './BlockDiagram';
 import { ComponentTable } from './ComponentTable';
@@ -6,7 +8,15 @@ import { StageTable } from './StageTable';
 import { Tooltip } from './Tooltip';
 import { WarningList } from './WarningList';
 
-export function CascadeTab({ store }: { store: ReceiverStore }) {
+export function CascadeTab({
+  store,
+  adc,
+  processor,
+}: {
+  store: ReceiverStore;
+  adc: AdcStore;
+  processor: ProcessorStore;
+}) {
   const { state } = store;
   if (!state.config) return <div>Loading defaults...</div>;
   const cfg = state.config;
@@ -24,7 +34,12 @@ export function CascadeTab({ store }: { store: ReceiverStore }) {
 
       <div className="panel">
         <h2>Receiver block diagram</h2>
-        <BlockDiagram components={cfg.components} result={state.result} />
+        <BlockDiagram
+          components={cfg.components}
+          result={state.result}
+          adcParams={adc.effective}
+          processorParams={processor.effective}
+        />
       </div>
 
       <div className="panel">

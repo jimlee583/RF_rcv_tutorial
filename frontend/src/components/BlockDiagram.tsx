@@ -1,13 +1,19 @@
 import { Fragment } from 'react';
 import { formatDb, formatDbm, formatHz } from '../format';
+import type { AdcParams } from '../state/adcStore';
+import type { ProcessorParams } from '../state/processorStore';
 import type { CascadeResponse, RfComponent } from '../types';
 
 export function BlockDiagram({
   components,
   result,
+  adcParams,
+  processorParams,
 }: {
   components: RfComponent[];
   result: CascadeResponse | null;
+  adcParams?: AdcParams;
+  processorParams?: ProcessorParams;
 }) {
   const stageById = new Map(result?.stages.map((s) => [s.id, s]) ?? []);
   return (
@@ -59,6 +65,39 @@ export function BlockDiagram({
             : ''}
         </div>
       </div>
+      {adcParams && (
+        <>
+          <div className="arrow">→</div>
+          <div className="block">
+            <div className="block-type">adc</div>
+            <div className="block-name">ADC</div>
+            <div className="stats">
+              <span className="k">bits</span>
+              <span className="v">{adcParams.bits}</span>
+              <span className="k">fs</span>
+              <span className="v">{formatHz(adcParams.sample_rate_hz)}</span>
+              <span className="k">FS</span>
+              <span className="v">{formatDbm(adcParams.full_scale_dbm, 1)}</span>
+              <span className="k">t_j</span>
+              <span className="v">{`${(adcParams.aperture_jitter_s * 1e15).toFixed(0)} fs`}</span>
+              <span className="k">f_IF</span>
+              <span className="v">{formatHz(adcParams.if_frequency_hz)}</span>
+            </div>
+          </div>
+        </>
+      )}
+      {processorParams && (
+        <>
+          <div className="arrow">→</div>
+          <div className="block endpoint">
+            <div className="block-name">Baseband</div>
+            <div style={{ fontSize: '0.8em', color: 'var(--fg-dim)' }}>
+              fs_bb {formatHz(processorParams.baseband_rate_hz)}
+              <br />B {formatHz(processorParams.bandwidth_hz)}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

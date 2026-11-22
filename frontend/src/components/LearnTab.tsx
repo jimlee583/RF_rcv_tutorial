@@ -949,6 +949,170 @@ const TOPICS: Topic[] = [
     ),
   },
   {
+    id: 'sampling',
+    title: 'Sampling, Nyquist zones, and aperture jitter',
+    content: (
+      <>
+        <p>
+          Once the analog chain has turned the antenna signal into an IF of
+          a single center frequency, the ADC turns that voltage into a
+          sequence of samples at rate fs. The frequency axis is divided
+          into Nyquist zones of width fs/2: zone 1 covers 0 to fs/2, zone 2
+          covers fs/2 to fs, and so on. An input at any frequency outside
+          [0, fs/2] shows up at an image in zone 1, and the image flips
+          whenever the zone is even.
+        </p>
+        <Equation
+          tex={String.raw`\begin{aligned}
+            \text{zone}(f_{\mathrm{IF}}) &= \left\lceil \frac{2\,f_{\mathrm{IF}}}{f_s} \right\rceil \\
+            f_{\mathrm{alias}} &= \begin{cases}
+              f_{\mathrm{IF}} - (n-1)\tfrac{f_s}{2} & n\text{ odd} \\
+              n\tfrac{f_s}{2} - f_{\mathrm{IF}} & n\text{ even}
+            \end{cases}
+          \end{aligned}`}
+        />
+        <p>
+          The lab default has fs = 320 Msps and an IF of 100 MHz, so
+          zone 1 and the alias is the IF itself with no inversion. Change
+          fs to 80 Msps: now fs/2 = 40 MHz, the IF is in zone 3 (odd,
+          still not inverted), and the alias lands at 20 MHz. An IF at
+          60 MHz with fs = 80 Msps sits in zone 2 (even), aliases to
+          20 MHz, and the baseband spectrum is flipped.
+        </p>
+        <p>
+          A filter whose passband contains a multiple of fs/2 is the
+          problem case. Each side of the boundary aliases onto the other
+          at baseband. The lab warns when that happens and does not try to
+          estimate the aliased noise.
+        </p>
+        <p>
+          Aperture jitter is the rms uncertainty t_j in when the sample
+          actually happens. The sampled voltage is wrong by the slew rate
+          of the input times that uncertainty, so the error grows with the
+          analog input frequency - not the alias. That is why the Jitter
+          SNR readout uses f_IF and not f_alias:
+        </p>
+        <Equation
+          tex={String.raw`\mathrm{SNR}_{\mathrm{jitter}} = -20 \log_{10}\bigl(2 \pi f_{\mathrm{IF}}\, t_j\bigr)`}
+        />
+        <p>
+          The jitter noise power scales with the signal power (both move
+          with slew rate squared), so the "Jitter only" trace in the ADC
+          plot is flat with respect to tone power. The ADC lab treats this
+          noise as white over fs/2 and reports the fraction that falls in
+          B.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'quantization',
+    title: 'Quantization noise, loading, and oversampling gain',
+    content: (
+      <>
+        <p>
+          A linear N-bit converter has 2^N uniform levels. The round-off
+          error for a signal that fully exercises the range is a uniform
+          random variable of width one least-significant bit (LSB), so it
+          has variance (LSB)^2 / 12. Expressed as a signal-to-noise ratio
+          for a full-scale sine, the result is the textbook formula:
+        </p>
+        <Equation tex={String.raw`\mathrm{SNR}_{\mathrm{fs}} = 6.02\,N + 1.76\;\mathrm{dB}`} />
+        <p>
+          That is the noise spread over the full first Nyquist zone, 0 to
+          fs/2. The channel bandwidth B is almost always much smaller than
+          that. White noise splits in proportion to bandwidth, so only the
+          fraction B/(fs/2) of the quantization noise ends up in the
+          channel. Expressed in dB and referred to full scale:
+        </p>
+        <Equation
+          tex={String.raw`N_{\mathrm{q,B}} = P_{\mathrm{fs}} - \mathrm{SNR}_{\mathrm{fs}} - 10\log_{10}\!\left(\tfrac{f_s/2}{B}\right)`}
+        />
+        <p>
+          The last term is the oversampling gain and it only applies to
+          noises that are white across the Nyquist zone. Quantization and
+          aperture jitter qualify. The analog noise does not: the IF
+          filter already band-limited it to its own passband, and the
+          digital channel filter crops that further to B. Oversampling
+          does not reduce analog noise in the channel.
+        </p>
+        <p>
+          Loading is the signal power relative to full scale. Reading it
+          in dBFS = P_sig - P_fs puts it on the same axis as the SNR
+          curve. The analog curve and the quantization curve both slope
+          1 dB/dB upward with tone power. Jitter is flat. The combined
+          SNR is the power sum of the three noise terms, and the trace
+          stops at 0 dBFS because clipping breaks every assumption in
+          this model.
+        </p>
+        <p>
+          Datasheet SFDR is a different limit from either SNR or IIP3-
+          based SFDR. The entry on the ADC tab is a dBc value, applied to
+          the tone to predict a spur level in the channel. It is stated,
+          not derived from a polynomial.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'digital-filter',
+    title: 'Digital downconversion, channel filter, and decimation',
+    content: (
+      <>
+        <p>
+          After the ADC the receiver is still responsible for selecting
+          one channel out of the IF filter's much wider passband. A
+          complex NCO shifts the spectrum so the alias of the desired tone
+          lands at DC. A brick-wall channel filter of width B keeps only
+          the channel. Decimation then drops the sample rate to fs_bb
+          (greater than B) because the filter has already removed every
+          frequency that would alias if we reduced the rate.
+        </p>
+        <p>
+          Two separate processing gains show up in the readout. The
+          "analog" gain is from an IF wider than the channel:
+        </p>
+        <Equation
+          tex={String.raw`G_{\mathrm{analog}} = 10\log_{10}\!\left(\tfrac{W_{\mathrm{IF}}}{B}\right)`}
+        />
+        <p>
+          A 60 MHz IF filter and a 1 MHz channel is about 18 dB; the
+          digital filter removes 18 dB of analog noise that the ADC saw
+          but the channel does not keep. The noise density of the analog
+          contribution does not change; the bandwidth that survives does.
+        </p>
+        <p>
+          The second gain is the oversampling gain for the ADC noises:
+        </p>
+        <Equation
+          tex={String.raw`G_{\mathrm{digital}} = 10\log_{10}\!\left(\tfrac{f_s/2}{B}\right)`}
+        />
+        <p>
+          This is the quantity already baked into the "quantization noise
+          in B" and "jitter noise in B" numbers on the ADC tab. The
+          processor tab reports it separately so the two mechanisms are
+          visible.
+        </p>
+        <p>
+          Blockers inside +-B/2 of the desired tone are not attenuated by
+          the digital filter at all. If the IF filter passed them, the
+          digital filter cannot catch them; that is a job for the analog
+          chain. Blockers outside +-B/2 but inside the IF bandwidth get
+          the digital filter's stopband rejection, which is entered on the
+          tab the same way the preselect stopband is entered on the
+          Jammer tab - illustrative unless the user supplies real numbers.
+        </p>
+        <p>
+          Spectral inversion from an even Nyquist zone shows up here as a
+          sign flip on the blocker offset at baseband. The desired tone
+          still lands at DC once the NCO is tuned, but a blocker above f
+          at the antenna is now below DC at baseband. The processor tab
+          flags the inversion in its readout.
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'limits',
     title: 'Engineering limitations of this lab',
     content: (
@@ -1017,6 +1181,40 @@ const TOPICS: Topic[] = [
             AGC is a single input attenuator sized to a backoff target; it
             represents the trade (NF up, IIP3 up, in-channel C/I unchanged)
             rather than any specific AGC loop.
+          </li>
+          <li>
+            Quantization noise is modeled as uniform white noise over
+            [0, fs/2]. Real converters have DNL, INL, and signal-dependent
+            noise that this ideal model misses.
+          </li>
+          <li>
+            Aperture jitter is treated as white over the Nyquist zone and
+            proportional to signal power; low-frequency phase noise of the
+            sample clock is not modeled.
+          </li>
+          <li>
+            ADC SFDR is entered as a dBc number, not derived from an ADC
+            polynomial. Full-scale clipping is a boolean flag; crest
+            factor backoff for modulated waveforms is on the user. A CW
+            tone that fits does not mean an OFDM waveform at the same
+            RMS fits.
+          </li>
+          <li>
+            The digital channel filter is brick-wall of width B with a
+            user-entered stopband rejection; passband ripple, transition
+            width, bit growth, and CIC droop are not modeled. I/Q
+            imbalance and DC offset are not modeled.
+          </li>
+          <li>
+            Decimation assumes the channel filter runs first. The lab
+            refuses outputs where fs_bb is at or below B, but it does not
+            check that the digital filter has enough rejection at the
+            aliased bands for your chosen decimation.
+          </li>
+          <li>
+            The ADC is not a Friis stage. The summary strip, cascaded NF,
+            and cascaded IIP3 cover the analog chain only; ADC and
+            baseband quantities are reported on their own tabs.
           </li>
         </ul>
         <p>

@@ -489,3 +489,272 @@ class JammerResponse(BaseModel):
         description="Rejection applied to the noise jammer, 0 when in passband or when no filter is set."
     )
     warnings: list[Warning]
+
+
+# ---------------------------------------------------------------------------
+# ADC (Phase 5: digital receive path, first half)
+# ---------------------------------------------------------------------------
+
+
+class AdcRequest(BaseModel):
+    """Inputs for the ADC tab.
+
+    Most fields mirror what the cascade tab already computes (last-stage
+    IF, cascade gain, input-referred noise floor, channel bandwidth B,
+    last IF-filter passband).  The converter parameters themselves
+    (bits, sample rate, full-scale, aperture jitter) are local to the
+    tab.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    # --- Analog chain hand-off (normally linked to the cascade) -----------
+    if_frequency_hz: float = Field(
+        gt=0,
+        description="Last analog-stage IF (Hz).  Used for Nyquist zone, alias, and jitter.",
+    )
+    cascade_gain_db: float = Field(
+        description="Total analog gain from antenna to the ADC input (dB)."
+    )
+    input_noise_floor_dbm: float = Field(
+        description="Input-referred cascaded noise floor (kTB + NF) at the antenna (dBm)."
+    )
+    bandwidth_hz: float = Field(
+        gt=0,
+        description="Channel noise bandwidth B (Hz).  The ADC noise terms are reported in this bandwidth.",
+    )
+    temperature_k: float = Field(default=290.0, gt=0)
+    if_filter_min_hz: float | None = Field(
+        default=None,
+        description="Lower edge of the last analog IF filter passband (Hz).  Optional.",
+    )
+    if_filter_max_hz: float | None = Field(
+        default=None,
+        description="Upper edge of the last analog IF filter passband (Hz).  Optional.",
+    )
+
+    # --- Signal at the antenna --------------------------------------------
+    signal_power_at_antenna_dbm: float = Field(
+        default=-80.0,
+        description="Desired-signal power at the antenna (dBm).",
+    )
+
+    # --- ADC parameters ---------------------------------------------------
+    bits: int = Field(gt=0, le=32, description="Converter resolution (ENOB assumed = bits).")
+    sample_rate_hz: float = Field(gt=0, description="Sample rate fs (Hz).")
+    full_scale_dbm: float = Field(
+        description="Full-scale sine power at the ADC input (dBm into the ADC's reference impedance).",
+    )
+    aperture_jitter_s: float = Field(
+        ge=0,
+        description="Clock aperture jitter t_j, rms (s).",
+    )
+    adc_sfdr_dbc: float | None = Field(
+        default=None,
+        ge=0,
+        description="Datasheet ADC spurious-free dynamic range in dBc.  Optional.",
+    )
+
+
+class AdcSnrCurvePoint(BaseModel):
+    """One (tone power, in-channel SNR) pair for the SNR plot."""
+
+    signal_at_adc_dbm: float
+    snr_analog_db: float = Field(description="SNR from analog noise alone (slopes 1 dB/dB).")
+    snr_quantization_db: float = Field(
+        description="SNR from quantization noise alone (slopes 1 dB/dB)."
+    )
+    snr_jitter_db: float = Field(description="SNR from jitter noise alone (flat).")
+    snr_total_db: float = Field(description="SNR with all three noise terms power-summed.")
+    clipped: bool = Field(description="True when the tone exceeds full scale.")
+
+
+class AdcResponse(BaseModel):
+    # Frequency plan
+    nyquist_zone: int = Field(description="1-based Nyquist zone of if_frequency_hz.")
+    alias_hz: float = Field(description="Image of the IF folded into 0..fs/2 (Hz).")
+    spectral_inversion: bool = Field(
+        description="True when the IF sits in an even Nyquist zone (spectrum is flipped at baseband)."
+    )
+
+    # Levels
+    signal_at_adc_dbm: float
+    loading_dbfs: float = Field(
+        description="Signal-to-full-scale loading (dBFS, negative = under full scale)."
+    )
+    clipping: bool = Field(description="True when the tone is at or above full scale.")
+
+    # Noise terms in the channel bandwidth B
+    analog_noise_in_channel_dbm: float = Field(
+        description="Analog noise power in B at the ADC input (dBm)."
+    )
+    quantization_noise_in_channel_dbm: float = Field(
+        description="Quantization noise power in B (dBm)."
+    )
+    jitter_noise_in_channel_dbm: float = Field(
+        description="Aperture-jitter noise power in B at the operating tone power (dBm)."
+    )
+    channel_noise_dbm: float = Field(
+        description="Power sum of all three noise terms in B (dBm)."
+    )
+    dominant_noise_term: Literal["analog", "quantization", "jitter"] = Field(
+        description="Which of the three terms is largest."
+    )
+
+    # Reference numbers
+    snr_fs_db: float = Field(description="Full-scale SNR = 6.02 N + 1.76 dB.")
+    jitter_snr_zone_db: float = Field(
+        description="Jitter-limited SNR in the Nyquist zone: -20 log10(2 pi f_if t_j) (dB)."
+    )
+    snr_in_channel_db: float = Field(
+        description="Signal-to-channel-noise ratio at the operating tone power (dB)."
+    )
+
+    # Spur limit
+    adc_spur_in_channel_dbm: float | None = Field(
+        default=None,
+        description="ADC spur level in the channel (dBm) = signal - adc_sfdr_dbc, when provided.",
+    )
+
+    # Plot data
+    snr_curve: list[AdcSnrCurvePoint]
+
+    # Diagnostics
+    warnings: list[Warning]
+
+
+# ---------------------------------------------------------------------------
+# Digital processor (Phase 5: digital receive path, second half)
+# ---------------------------------------------------------------------------
+
+
+class ProcessorRequest(BaseModel):
+    """Inputs for the Processor tab.
+
+    Takes the ADC output hand-off (sample rate, alias, three noise terms,
+    inversion flag) plus the analog IF filter width from the cascade,
+    then applies a complex NCO, a brick-wall digital channel filter of
+    width B, and decimation to fs_bb.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    # --- ADC hand-off -----------------------------------------------------
+    sample_rate_hz: float = Field(gt=0, description="ADC sample rate fs (Hz).")
+    alias_hz: float = Field(
+        ge=0,
+        description="Alias of the desired IF in the first Nyquist zone (Hz), from the ADC tab.",
+    )
+    spectral_inversion: bool = Field(
+        description="True when the ADC is sampling in an even Nyquist zone."
+    )
+    analog_noise_in_channel_dbm: float = Field(
+        description="Analog noise power in B at the ADC input (dBm)."
+    )
+    quantization_noise_in_channel_dbm: float = Field(
+        description="Quantization noise power in B (dBm)."
+    )
+    jitter_noise_in_channel_dbm: float = Field(
+        description="Aperture-jitter noise power in B at the operating tone power (dBm)."
+    )
+    signal_at_adc_dbm: float = Field(description="Desired tone power at the ADC input (dBm).")
+
+    # --- Channel and IF filter width --------------------------------------
+    bandwidth_hz: float = Field(gt=0, description="Digital channel filter width B (Hz).")
+    if_filter_bandwidth_hz: float | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Width of the last analog IF filter (Hz).  Used for 'before the digital "
+            "filter' noise and for the processing-gain callout.  Falls back to B when omitted."
+        ),
+    )
+
+    # --- Scenario ---------------------------------------------------------
+    nco_offset_hz: float = Field(
+        default=0.0,
+        description=(
+            "Digital NCO offset from the alias (Hz).  0 tunes the desired tone to DC."
+        ),
+    )
+    blocker_offset_hz: float | None = Field(
+        default=None,
+        description="Blocker offset from the desired tone at the ADC input (Hz).  None = no blocker.",
+    )
+    blocker_power_at_adc_dbm: float | None = Field(
+        default=None,
+        description="Blocker power at the ADC input (dBm).  None = no blocker.",
+    )
+    digital_filter_stopband_rejection_db: float = Field(
+        default=60.0,
+        ge=0,
+        description="Illustrative stopband rejection of the digital channel filter (dB).",
+    )
+
+    # --- Output rate ------------------------------------------------------
+    baseband_rate_hz: float = Field(
+        gt=0,
+        description="Output (post-decimation) sample rate fs_bb (Hz).  Must be > B.",
+    )
+
+
+class ProcessorResponse(BaseModel):
+    # Frequency plan at baseband
+    desired_baseband_hz: float = Field(
+        description="Desired tone frequency after NCO (Hz).  0 when tuned on-channel."
+    )
+    blocker_baseband_hz: float | None = Field(
+        default=None,
+        description="Blocker frequency after NCO, spectral inversion applied (Hz).",
+    )
+    blocker_in_channel: bool = Field(
+        default=False,
+        description="True when the blocker falls inside +-B/2 of the desired tone at baseband.",
+    )
+    decimation_ratio: float = Field(description="fs / fs_bb.")
+
+    # Noise before/after the digital channel filter
+    effective_if_bandwidth_hz: float = Field(
+        description="IF bandwidth used for 'before filter' (if_filter_bandwidth_hz or B)."
+    )
+    analog_noise_before_filter_dbm: float = Field(
+        description="Analog noise in the IF bandwidth (dBm)."
+    )
+    analog_noise_after_filter_dbm: float = Field(
+        description="Analog noise in B after the digital filter (dBm).  Equals input analog_noise_in_channel_dbm."
+    )
+    quant_noise_before_filter_dbm: float = Field(
+        description="Quantization noise in the IF bandwidth (dBm)."
+    )
+    quant_noise_after_filter_dbm: float = Field(
+        description="Quantization noise in B after the digital filter (dBm)."
+    )
+    jitter_noise_before_filter_dbm: float
+    jitter_noise_after_filter_dbm: float
+    noise_before_filter_dbm: float = Field(
+        description="Power sum of the three terms in the IF bandwidth (dBm)."
+    )
+    noise_after_filter_dbm: float = Field(
+        description="Power sum of the three terms in B after the digital filter (dBm)."
+    )
+
+    # Processing gains
+    analog_processing_gain_db: float = Field(
+        description="10 log10(W_if / B).  0 when W_if <= B."
+    )
+    digital_processing_gain_db: float = Field(
+        description="10 log10((fs/2) / B) for the oversampled white noise terms."
+    )
+
+    # Blocker numbers
+    blocker_power_in_filter_dbm: float | None = Field(
+        default=None,
+        description="Blocker power seen inside the digital channel filter (dBm)."
+    )
+
+    # SNR numbers
+    snr_before_filter_db: float
+    snr_after_filter_db: float
+
+    warnings: list[Warning]
+

@@ -1,9 +1,13 @@
 import type {
+  AdcRequest,
+  AdcResponse,
   CascadeResponse,
   Ip3CurveRequest,
   Ip3CurveResponse,
   JammerRequest,
   JammerResponse,
+  ProcessorRequest,
+  ProcessorResponse,
   ReceiverConfig,
   RfComponent,
   SpectrumRequest,
@@ -60,6 +64,18 @@ export const api = {
 
   jammer: (req: JammerRequest) =>
     jsonFetch<JammerResponse>(`${BASE}/jammer`, {
+      method: 'POST',
+      body: JSON.stringify(req),
+    }),
+
+  adc: (req: AdcRequest) =>
+    jsonFetch<AdcResponse>(`${BASE}/adc`, {
+      method: 'POST',
+      body: JSON.stringify(req),
+    }),
+
+  processor: (req: ProcessorRequest) =>
+    jsonFetch<ProcessorResponse>(`${BASE}/processor`, {
       method: 'POST',
       body: JSON.stringify(req),
     }),
