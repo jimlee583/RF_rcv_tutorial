@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { AdcSnrSum } from './AdcSnrSum';
 import { PassiveDiodeMixerFigures } from './DiodeMixerFigure';
 import { Equation } from './Equation';
 
@@ -1041,9 +1042,10 @@ const TOPICS: Topic[] = [
           in dBFS = P_sig - P_fs puts it on the same axis as the SNR
           curve. The analog curve and the quantization curve both slope
           1 dB/dB upward with tone power. Jitter is flat. The combined
-          SNR is the power sum of the three noise terms, and the trace
-          stops at 0 dBFS because clipping breaks every assumption in
-          this model.
+          SNR is the power sum of the three noise terms, which is the
+          reciprocal sum of the three SNRs worked out in the next topic.
+          The trace stops at 0 dBFS because clipping breaks every
+          assumption in this model.
         </p>
         <p>
           Datasheet SFDR is a different limit from either SNR or IIP3-
@@ -1051,6 +1053,69 @@ const TOPICS: Topic[] = [
           the tone to predict a spur level in the channel. It is stated,
           not derived from a polynomial.
         </p>
+      </>
+    ),
+  },
+  {
+    id: 'adc-snr',
+    title: 'Combined ADC SNR',
+    wide: true,
+    content: (
+      <>
+        <p>
+          Thermal noise from the analog chain, quantization noise, and
+          aperture-jitter noise are uncorrelated, so their powers add.
+          Each SNR below is the same signal divided by one of those
+          noises, in the same bandwidth. Inverting and summing those
+          ratios is the combined SNR:
+        </p>
+        <Equation
+          tex={String.raw`\begin{aligned}
+            \frac{1}{\mathrm{SNR}} &= \frac{1}{\mathrm{SNR}_{\mathrm{th}}} + \frac{1}{\mathrm{SNR}_{\mathrm{q}}} + \frac{1}{\mathrm{SNR}_{\mathrm{j}}} \\
+            \mathrm{SNR}\ (\mathrm{dB}) &= -10\log_{10}\!\left(
+              10^{-\mathrm{SNR}_{\mathrm{th}}/10}
+              + 10^{-\mathrm{SNR}_{\mathrm{q}}/10}
+              + 10^{-\mathrm{SNR}_{\mathrm{j}}/10}
+            \right)
+          \end{aligned}`}
+        />
+        <p>
+          The first line is in linear power ratios. The second line is
+          that same reciprocal sum written in decibels: 10^(−SNR/10) is
+          the noise-to-signal ratio of that one term. This is the same
+          arithmetic as a power sum of the three noise powers followed by
+          SNR = P_signal − N_total. It is also the same reciprocal sum
+          used for cascaded IIP3, except every term here is already
+          referred to one signal, so nothing is divided by a gain in
+          front of it.
+        </p>
+        <p>
+          A term that is much better than the worst one barely moves the
+          total. Two equal SNRs combine 3.01 dB below either one, because
+          the noise power doubles. Three equal SNRs combine 4.77 dB
+          below, because the noise power triples. The combined SNR can
+          never be better than the worst of the three.
+        </p>
+        <p>
+          Read the three inputs off the operating point you care about.
+          Thermal SNR is the signal at the ADC minus the analog noise in
+          B, and it rises 1 dB per dB of signal. Quantization SNR is the
+          full-scale SNR plus the backoff from full scale plus the
+          oversampling gain 10 log10((fs/2)/B); it rises the same way.
+          Jitter SNR is −20 log10(2 π f_IF t_j) plus that same
+          oversampling gain, and it does not rise with the signal,
+          because the jitter noise power scales with the tone. Combine
+          them at one signal level. Oversampling does not improve the
+          thermal term: the IF filter already limited that noise.
+        </p>
+        <p>
+          The lab default, with the tone at −40 dBm into the ADC, is the
+          starting point below: thermal 29.00 dB, quantization 58.08 dB,
+          jitter 100.06 dB. The thermal term is essentially the whole
+          noise budget, and the combined SNR is 28.99 dB. That is the
+          number the ADC tab reports as SNR in the channel.
+        </p>
+        <AdcSnrSum />
       </>
     ),
   },

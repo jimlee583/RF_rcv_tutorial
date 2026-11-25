@@ -18,6 +18,7 @@ export type LearnTopicId =
   | 'jammers'
   | 'sampling'
   | 'quantization'
+  | 'adc-snr'
   | 'digital-filter'
   | 'limits';
 
